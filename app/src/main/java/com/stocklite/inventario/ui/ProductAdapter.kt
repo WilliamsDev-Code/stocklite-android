@@ -41,7 +41,7 @@ class ProductAdapter(
             b.tvProductName.text = item.name
             val metaParts = buildList {
                 if (item.sku.isNotBlank()) add("SKU: ${item.sku}")
-                add(item.category)
+                if (item.category.isNotBlank()) add(item.category)
                 if (item.supplier.isNotBlank()) add(item.supplier)
             }
             b.tvProductMeta.text = metaParts.joinToString(" · ")

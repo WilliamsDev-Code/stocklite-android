@@ -172,6 +172,16 @@
                         android:text="Agregar" />
                 </LinearLayout>
 
+                <TextView
+                    android:id="@+id/tvNoCategories"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Aún no tienes categorías guardadas."
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
                 <com.google.android.material.chip.ChipGroup
                     android:id="@+id/chipGroupManageCategories"
                     android:layout_width="match_parent"
@@ -352,26 +362,18 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Datos de prueba y limpieza"
+                    android:text="Limpieza de datos"
                     android:textColor="@color/text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnLoadDemo"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Cargar productos de ejemplo" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnClearAll"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Vaciar todo el inventario"
+                    android:layout_marginTop="10dp"
+                    android:text="Vaciar toda la base de datos"
                     android:textColor="@color/status_out_text" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

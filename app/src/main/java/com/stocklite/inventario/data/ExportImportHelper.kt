@@ -159,7 +159,7 @@ object ExportImportHelper {
                         id = o.optLong("id", (i + 1).toLong()),
                         name = name,
                         sku = o.optString("sku", ""),
-                        category = o.optString("category", "General").ifBlank { "General" },
+                        category = o.optString("category", "").trim(),
                         unit = o.optString("unit", "und").ifBlank { "und" },
                         stock = o.optInt("stock", 0).coerceAtLeast(0),
                         minStock = o.optInt("minStock", 5).coerceAtLeast(0),

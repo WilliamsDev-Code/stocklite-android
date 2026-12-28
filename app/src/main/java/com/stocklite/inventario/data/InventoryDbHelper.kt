@@ -81,11 +81,6 @@ class InventoryDbHelper(context: Context) :
         db.execSQL("CREATE INDEX idx_products_stock ON products(stock, min_stock)")
         db.execSQL("CREATE INDEX idx_movements_timestamp ON movements(timestamp DESC)")
         db.execSQL("CREATE INDEX idx_movements_product ON movements(product_id)")
-
-        DEFAULT_CATEGORIES.forEach { cat ->
-            val cv = ContentValues().apply { put("name", cat) }
-            db.insertWithOnConflict("categories", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
-        }
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -93,18 +88,14 @@ class InventoryDbHelper(context: Context) :
     }
 
     fun getAllCategories(): List<String> {
-        val result = linkedSetOf<String>()
+        val result = mutableListOf<String>()
         readableDatabase.rawQuery("SELECT name FROM categories ORDER BY name COLLATE NOCASE ASC", null).use { c ->
-            while (c.moveToNext()) result.add(c.getString(0))
-        }
-        readableDatabase.rawQuery("SELECT DISTINCT category FROM products ORDER BY category COLLATE NOCASE ASC", null).use { c ->
             while (c.moveToNext()) {
-                val cat = c.getString(0).trim()
-                if (cat.isNotEmpty()) result.add(cat)
+                val name = c.getString(0).trim()
+                if (name.isNotEmpty()) result.add(name)
             }
         }
-        if (result.isEmpty()) result.add("General")
-        return result.toList()
+        return result
     }
 
     fun addCategory(name: String): Boolean {
@@ -116,11 +107,11 @@ class InventoryDbHelper(context: Context) :
 
     fun deleteCategory(name: String): Boolean {
         val clean = name.trim()
-        if (clean.equals("General", ignoreCase = true)) return false
+        if (clean.isEmpty()) return false
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val cv = ContentValues().apply { put("category", "General") }
+            val cv = ContentValues().apply { put("category", "") }
             db.update("products", cv, "category = ? COLLATE NOCASE", arrayOf(clean))
             val deleted = db.delete("categories", "name = ? COLLATE NOCASE", arrayOf(clean))
             db.setTransactionSuccessful()
@@ -132,16 +123,18 @@ class InventoryDbHelper(context: Context) :
 
     fun insertProduct(product: Product, initialReason: String = "Stock inicial"): Long {
         val now = System.currentTimeMillis()
-        val cleanCat = product.category.trim().ifEmpty { "General" }
+        val cleanCat = product.category.trim()
         val db = writableDatabase
         db.beginTransaction()
         try {
-            db.insertWithOnConflict(
-                "categories",
-                null,
-                ContentValues().apply { put("name", cleanCat) },
-                SQLiteDatabase.CONFLICT_IGNORE
-            )
+            if (cleanCat.isNotEmpty()) {
+                db.insertWithOnConflict(
+                    "categories",
+                    null,
+                    ContentValues().apply { put("name", cleanCat) },
+                    SQLiteDatabase.CONFLICT_IGNORE
+                )
+            }
             val cv = product.copy(category = cleanCat, createdAt = now, updatedAt = now).toContentValues()
             val id = db.insertOrThrow("products", null, cv)
 
@@ -172,16 +165,18 @@ class InventoryDbHelper(context: Context) :
     fun updateProduct(product: Product, adjustReason: String = "Edición de producto"): Boolean {
         val existing = getProductById(product.id) ?: return false
         val now = System.currentTimeMillis()
-        val cleanCat = product.category.trim().ifEmpty { "General" }
+        val cleanCat = product.category.trim()
         val db = writableDatabase
         db.beginTransaction()
         try {
-            db.insertWithOnConflict(
-                "categories",
-                null,
-                ContentValues().apply { put("name", cleanCat) },
-                SQLiteDatabase.CONFLICT_IGNORE
-            )
+            if (cleanCat.isNotEmpty()) {
+                db.insertWithOnConflict(
+                    "categories",
+                    null,
+                    ContentValues().apply { put("name", cleanCat) },
+                    SQLiteDatabase.CONFLICT_IGNORE
+                )
+            }
             val updated = product.copy(
                 category = cleanCat,
                 stock = product.stock.coerceAtLeast(0),
@@ -423,13 +418,13 @@ class InventoryDbHelper(context: Context) :
         readableDatabase.rawQuery(
             """
             SELECT
-                category,
+                CASE WHEN TRIM(category) = '' THEN 'Sin categoría' ELSE category END AS cat_label,
                 COUNT(*) AS cnt,
                 COALESCE(SUM(stock), 0) AS units,
                 COALESCE(SUM(stock * cost_price), 0.0) AS cost_val,
                 COALESCE(SUM(stock * sale_price), 0.0) AS sale_val
             FROM products
-            GROUP BY category COLLATE NOCASE
+            GROUP BY cat_label COLLATE NOCASE
             ORDER BY sale_val DESC, units DESC
             """.trimIndent(),
             null
@@ -470,27 +465,28 @@ class InventoryDbHelper(context: Context) :
             db.delete("products", null, null)
             db.delete("categories", null, null)
 
-            (DEFAULT_CATEGORIES + categories).distinctBy { it.lowercase() }.forEach { cat ->
-                if (cat.isNotBlank()) {
-                    db.insertWithOnConflict(
-                        "categories",
-                        null,
-                        ContentValues().apply { put("name", cat.trim()) },
-                        SQLiteDatabase.CONFLICT_IGNORE
-                    )
-                }
+            categories.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.forEach { cat ->
+                db.insertWithOnConflict(
+                    "categories",
+                    null,
+                    ContentValues().apply { put("name", cat) },
+                    SQLiteDatabase.CONFLICT_IGNORE
+                )
             }
 
             val idMap = mutableMapOf<Long, Long>()
             products.forEach { p ->
                 val newId = db.insertOrThrow("products", null, p.toContentValues())
                 idMap[p.id] = newId
-                db.insertWithOnConflict(
-                    "categories",
-                    null,
-                    ContentValues().apply { put("name", p.category.trim().ifEmpty { "General" }) },
-                    SQLiteDatabase.CONFLICT_IGNORE
-                )
+                val cleanCat = p.category.trim()
+                if (cleanCat.isNotEmpty()) {
+                    db.insertWithOnConflict(
+                        "categories",
+                        null,
+                        ContentValues().apply { put("name", cleanCat) },
+                        SQLiteDatabase.CONFLICT_IGNORE
+                    )
+                }
             }
 
             movements.forEach { m ->
@@ -510,33 +506,10 @@ class InventoryDbHelper(context: Context) :
         try {
             db.delete("movements", null, null)
             db.delete("products", null, null)
+            db.delete("categories", null, null)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
-        }
-    }
-
-    fun seedDemoDataIfEmpty(): Boolean {
-        val count = readableDatabase.rawQuery("SELECT COUNT(*) FROM products", null).use { c ->
-            if (c.moveToFirst()) c.getInt(0) else 0
-        }
-        if (count > 0) return false
-        loadDemoData()
-        return true
-    }
-
-    fun loadDemoData() {
-        val demoProducts = listOf(
-            Product(name = "Arroz Extra 5 kg", sku = "ABR-001", category = "Abarrotes", unit = "bolsa", stock = 24, minStock = 8, costPrice = 18.50, salePrice = 23.00, location = "Pasillo A-1", supplier = "Distribuidora Norte"),
-            Product(name = "Aceite Vegetal 1 L", sku = "ABR-002", category = "Abarrotes", unit = "bot", stock = 4, minStock = 10, costPrice = 6.80, salePrice = 8.90, location = "Pasillo A-2", supplier = "Distribuidora Norte"),
-            Product(name = "Leche Evaporada 400 g", sku = "BEB-014", category = "Bebidas", unit = "lata", stock = 42, minStock = 15, costPrice = 3.60, salePrice = 4.50, location = "Estante B-1", supplier = "Lácteos Andinos"),
-            Product(name = "Agua Mineral 625 ml", sku = "BEB-020", category = "Bebidas", unit = "bot", stock = 0, minStock = 12, costPrice = 1.20, salePrice = 2.00, location = "Vitrina Fría", supplier = "Bebidas Sur"),
-            Product(name = "Detergente Líquido 1.8 L", sku = "LIM-005", category = "Limpieza", unit = "bot", stock = 9, minStock = 5, costPrice = 14.00, salePrice = 19.50, location = "Pasillo C-1", supplier = "Higiene Total"),
-            Product(name = "Cable USB-C Carga Rápida", sku = "ELE-101", category = "Electrónica", unit = "und", stock = 3, minStock = 5, costPrice = 9.00, salePrice = 18.00, location = "Mostrador 2", supplier = "TechImport"),
-            Product(name = "Cuaderno A4 Cuadriculado", sku = "OFI-031", category = "Oficina", unit = "und", stock = 30, minStock = 10, costPrice = 4.20, salePrice = 6.50, location = "Estante D-3", supplier = "Papelería Central")
-        )
-        demoProducts.forEach { p ->
-            insertProduct(p, initialReason = "Inventario inicial")
         }
     }
 
@@ -565,7 +538,7 @@ class InventoryDbHelper(context: Context) :
     private fun Product.toContentValues(): ContentValues = ContentValues().apply {
         put("name", name.trim())
         put("sku", sku.trim())
-        put("category", category.trim().ifEmpty { "General" })
+        put("category", category.trim())
         put("unit", unit.trim().ifEmpty { "und" })
         put("stock", stock.coerceAtLeast(0))
         put("min_stock", minStock.coerceAtLeast(0))
@@ -612,15 +585,5 @@ class InventoryDbHelper(context: Context) :
     companion object {
         private const val DB_NAME = "stocklite_inventario.db"
         private const val DB_VERSION = 1
-        val DEFAULT_CATEGORIES = listOf(
-            "General",
-            "Abarrotes",
-            "Bebidas",
-            "Limpieza",
-            "Electrónica",
-            "Oficina",
-            "Ferretería",
-            "Ropa"
-        )
     }
 }

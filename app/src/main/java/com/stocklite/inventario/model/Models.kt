@@ -36,7 +36,7 @@ data class Product(
     val id: Long = 0,
     val name: String,
     val sku: String = "",
-    val category: String = "General",
+    val category: String = "",
     val unit: String = "und",
     val stock: Int = 0,
     val minStock: Int = 5,

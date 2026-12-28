@@ -8,11 +8,16 @@ import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
@@ -117,11 +122,9 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        setupSystemBarInsets()
+
         db = InventoryDbHelper(this)
-        if (!settings.initialized) {
-            db.seedDemoDataIfEmpty()
-            settings.initialized = true
-        }
 
         setupAdapters()
         setupNavigation()
@@ -136,6 +139,23 @@ class MainActivity : AppCompatActivity() {
 
         refreshAll()
         maybeCheckUpdatesSilently()
+    }
+
+    private fun setupSystemBarInsets() {
+        val headerBaseTop = binding.topHeaderContainer.paddingTop
+        val navBaseBottom = binding.bottomNav.paddingBottom
+        val fabBaseBottom = (binding.fabAddProduct.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
+            val bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            binding.topHeaderContainer.updatePadding(top = headerBaseTop + bars.top)
+            binding.bottomNav.updatePadding(bottom = navBaseBottom + bars.bottom)
+            binding.fabAddProduct.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                bottomMargin = fabBaseBottom + bars.bottom
+            }
+            windowInsets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
     }
 
     private fun setupAdapters() {
@@ -169,22 +189,22 @@ class MainActivity : AppCompatActivity() {
             when (item.itemId) {
                 R.id.nav_dashboard -> {
                     binding.panelDashboard.root.visibility = View.VISIBLE
-                    binding.topAppBar.subtitle = "Resumen general"
+                    binding.tvHeaderSubtitle.text = "Resumen general"
                     binding.fabAddProduct.show()
                 }
                 R.id.nav_products -> {
                     binding.panelProducts.root.visibility = View.VISIBLE
-                    binding.topAppBar.subtitle = "Catálogo de productos"
+                    binding.tvHeaderSubtitle.text = "Catálogo de productos"
                     binding.fabAddProduct.show()
                 }
                 R.id.nav_kardex -> {
                     binding.panelKardex.root.visibility = View.VISIBLE
-                    binding.topAppBar.subtitle = "Historial de movimientos"
+                    binding.tvHeaderSubtitle.text = "Historial de movimientos"
                     binding.fabAddProduct.hide()
                 }
                 R.id.nav_settings -> {
                     binding.panelSettings.root.visibility = View.VISIBLE
-                    binding.topAppBar.subtitle = "Configuración y respaldos"
+                    binding.tvHeaderSubtitle.text = "Configuración y respaldos"
                     binding.fabAddProduct.hide()
                 }
             }
@@ -355,12 +375,6 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
 
-        st.btnLoadDemo.setOnClickListener {
-            db.loadDemoData()
-            toast("Productos de ejemplo agregados")
-            refreshAll()
-        }
-
         st.btnSaveGithubRepo.setOnClickListener {
             val raw = st.etGithubRepo.text?.toString()?.trim().orEmpty()
             if (raw.isEmpty()) {
@@ -404,11 +418,11 @@ class MainActivity : AppCompatActivity() {
 
         st.btnClearAll.setOnClickListener {
             MaterialAlertDialogBuilder(this)
-                .setTitle("Vaciar inventario")
-                .setMessage("Se eliminarán todos los productos y el historial de movimientos. Esta acción no se puede deshacer.")
+                .setTitle("Vaciar base de datos")
+                .setMessage("Se eliminarán todos los productos, categorías e historial de movimientos guardados localmente. Esta acción no se puede deshacer.")
                 .setPositiveButton("Vaciar") { _, _ ->
                     db.clearAllData()
-                    toast("Inventario vaciado")
+                    toast("Base de datos vaciada")
                     refreshAll()
                 }
                 .setNegativeButton("Cancelar", null)
@@ -441,7 +455,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             form.tvFormTitle.text = "Nuevo producto"
             form.etMinStock.setText(settings.defaultMinStock.toString())
-            form.actCategory.setText(categories.firstOrNull() ?: "General", false)
+            form.actCategory.setText("", false)
         }
 
         fun updateMargin() {
@@ -494,7 +508,7 @@ class MainActivity : AppCompatActivity() {
                 id = existing?.id ?: 0L,
                 name = name,
                 sku = form.etSku.text?.toString()?.trim().orEmpty(),
-                category = form.actCategory.text?.toString()?.trim().orEmpty().ifEmpty { "General" },
+                category = form.actCategory.text?.toString()?.trim().orEmpty(),
                 unit = form.etUnit.text?.toString()?.trim().orEmpty().ifEmpty { "und" },
                 stock = (form.etStock.text?.toString()?.toIntOrNull() ?: 0).coerceAtLeast(0),
                 minStock = (form.etMinStock.text?.toString()?.toIntOrNull() ?: 5).coerceAtLeast(0),
@@ -636,16 +650,18 @@ class MainActivity : AppCompatActivity() {
         // Manage chips on Settings tab
         val manageGroup = binding.panelSettings.chipGroupManageCategories
         manageGroup.removeAllViews()
+        binding.panelSettings.tvNoCategories.visibility = if (categories.isEmpty()) View.VISIBLE else View.GONE
         categories.forEach { cat ->
             val chip = Chip(this).apply {
                 text = cat
-                isCloseIconVisible = !cat.equals("General", ignoreCase = true)
+                isCloseIconVisible = true
                 setOnCloseIconClickListener {
                     MaterialAlertDialogBuilder(this@MainActivity)
                         .setTitle("Eliminar categoría")
-                        .setMessage("Los productos en «$cat» pasarán a «General». ¿Eliminar?")
+                        .setMessage("Los productos en «$cat» quedarán sin categoría. ¿Eliminar?")
                         .setPositiveButton("Eliminar") { _, _ ->
                             db.deleteCategory(cat)
+                            toast("Categoría eliminada")
                             refreshAll()
                         }
                         .setNegativeButton("Cancelar", null)
