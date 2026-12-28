@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StockLite</string>
+    <string name="nav_dashboard">Resumen</string>
+    <string name="nav_products">Productos</string>
+    <string name="nav_kardex">Kardex</string>
+    <string name="nav_settings">Ajustes</string>
+    <string name="new_product">Nuevo producto</string>
+    <string name="search_products_hint">Buscar por nombre, SKU, ubicación…</string>
+    <string name="search_kardex_hint">Buscar producto, SKU o motivo…</string>
+</resources>
