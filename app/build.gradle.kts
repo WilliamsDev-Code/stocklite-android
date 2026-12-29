@@ -11,14 +11,28 @@ android {
         applicationId = "com.stocklite.inventario"
         minSdk = 24
         targetSdk = 35
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 3
-        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "1.0.2"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 4
+        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "1.0.3"
 
         val defaultRepo = (project.findProperty("GITHUB_REPO") as String?)?.trim().orEmpty()
         buildConfigField("String", "DEFAULT_GITHUB_REPO", "\"$defaultRepo\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+    }
+
+    val keystoreFilePath = System.getenv("KEYSTORE_FILE")
+    val hasReleaseKeystore = !keystoreFilePath.isNullOrBlank() && file(keystoreFilePath).exists()
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = file(keystoreFilePath!!)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -29,8 +43,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Sign release with debug keystore so the APK can be installed directly for testing
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
         debug {
             isMinifyEnabled = false

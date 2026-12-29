@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versión a publicar (ej: 1.0.1)'
+        description: 'Versión a publicar (ej: 1.0.3)'
         required: true
-        default: '1.0.1'
+        default: '1.0.3'
 
 permissions:
   contents: write
@@ -32,6 +32,16 @@ jobs:
         with:
           gradle-version: '8.8'
 
+      - name: Decode permanent release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "ERROR: KEYSTORE_BASE64 secret is missing!"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/stocklite-release.jks"
+
       - name: Determine version
         id: ver
         run: |
@@ -47,7 +57,12 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
 
-      - name: Run unit tests & build minified APK
+      - name: Run unit tests & build signed release APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/stocklite-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           gradle testDebugUnitTest assembleRelease \
             -PVERSION_NAME="${{ steps.ver.outputs.version }}" \
@@ -55,6 +70,10 @@ jobs:
             -PGITHUB_REPO="${{ github.repository }}" \
             --no-daemon
           cp app/build/outputs/apk/release/app-release.apk "StockLite-${{ steps.ver.outputs.tag }}.apk"
+
+      - name: Clean up keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/stocklite-release.jks"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
