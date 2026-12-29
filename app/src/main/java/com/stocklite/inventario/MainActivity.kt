@@ -375,44 +375,11 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
 
-        st.btnSaveGithubRepo.setOnClickListener {
-            val raw = st.etGithubRepo.text?.toString()?.trim().orEmpty()
-            if (raw.isEmpty()) {
-                settings.githubRepo = ""
-                updateSettingsLabels()
-                toast("Repositorio borrado")
-                return@setOnClickListener
-            }
-            val normalized = UpdateManager.normalizeRepo(raw)
-            if (normalized == null) {
-                st.etGithubRepo.error = "Usa el formato usuario/repositorio"
-                return@setOnClickListener
-            }
-            st.etGithubRepo.error = null
-            settings.githubRepo = normalized
-            st.etGithubRepo.setText(normalized)
-            updateSettingsLabels()
-            toast("Repositorio guardado: $normalized")
-        }
-
         st.switchAutoUpdates.setOnCheckedChangeListener { _, isChecked ->
             settings.autoCheckUpdates = isChecked
         }
 
         st.btnCheckUpdates.setOnClickListener {
-            val rawInput = st.etGithubRepo.text?.toString()?.trim().orEmpty()
-            val candidate = rawInput.ifEmpty { settings.githubRepo }
-            val normalized = UpdateManager.normalizeRepo(candidate)
-            if (normalized == null) {
-                st.etGithubRepo.error = "Ingresa tu usuario/repositorio de GitHub"
-                toast("Primero configura tu usuario/repositorio de GitHub")
-                return@setOnClickListener
-            }
-            st.etGithubRepo.error = null
-            if (normalized != settings.githubRepo) {
-                settings.githubRepo = normalized
-                st.etGithubRepo.setText(normalized)
-            }
             checkForUpdates(silent = false)
         }
 
@@ -698,22 +665,14 @@ class MainActivity : AppCompatActivity() {
             AppCompatDelegate.MODE_NIGHT_YES -> "Oscuro"
             else -> "Automático (sistema)"
         }
-        val repo = settings.githubRepo
-        if (st.etGithubRepo.text.isNullOrBlank() && repo.isNotBlank()) {
-            st.etGithubRepo.setText(repo)
-        }
         st.switchAutoUpdates.isChecked = settings.autoCheckUpdates
-        st.tvUpdateStatus.text = if (repo.isBlank()) {
-            "Versión instalada: v${BuildConfig.VERSION_NAME} · Configura tu usuario/repositorio de GitHub."
-        } else {
-            "Versión instalada: v${BuildConfig.VERSION_NAME} · Origen: github.com/$repo"
-        }
+        st.tvUpdateStatus.text = "Versión instalada: v${BuildConfig.VERSION_NAME}"
         st.tvAppVersionFooter.text = "StockLite v${BuildConfig.VERSION_NAME} · 100% local y sin anuncios"
     }
 
     private fun maybeCheckUpdatesSilently() {
         if (!settings.autoCheckUpdates) return
-        val repo = settings.githubRepo
+        val repo = settings.githubRepo.ifBlank { BuildConfig.DEFAULT_GITHUB_REPO }
         if (repo.isBlank()) return
         val twelveHoursMs = 12L * 60L * 60L * 1000L
         if (System.currentTimeMillis() - settings.lastUpdateCheck < twelveHoursMs) return
@@ -721,8 +680,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkForUpdates(silent: Boolean) {
-        val repo = settings.githubRepo
-        if (repo.isBlank()) return
+        val repo = settings.githubRepo.ifBlank { BuildConfig.DEFAULT_GITHUB_REPO }
+        if (repo.isBlank()) {
+            if (!silent) toast("Servicio de actualizaciones no disponible.")
+            return
+        }
         val btn = binding.panelSettings.btnCheckUpdates
         if (!silent) {
             btn.isEnabled = false
@@ -783,7 +745,7 @@ class MainActivity : AppCompatActivity() {
                 startUpdateDownload(release)
             }
         } else if (release.htmlUrl.isNotBlank()) {
-            builder.setPositiveButton("Abrir en GitHub") { _, _ ->
+            builder.setPositiveButton("Descargar actualización") { _, _ ->
                 runCatching {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)))
                 }
@@ -858,7 +820,7 @@ class MainActivity : AppCompatActivity() {
             pendingInstallApk = apkFile
             MaterialAlertDialogBuilder(this)
                 .setTitle("Permiso para instalar")
-                .setMessage("Para actualizar StockLite desde GitHub, habilita «Permitir desde esta fuente» y luego vuelve atrás.")
+                .setMessage("Para instalar la actualización de StockLite, habilita «Permitir desde esta fuente» y luego vuelve atrás.")
                 .setPositiveButton("Abrir ajustes") { _, _ ->
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         val intent = Intent(

@@ -131,7 +131,7 @@ object UpdateManager {
         currentVersion: String = BuildConfig.VERSION_NAME
     ): UpdateCheckResult {
         val repo = normalizeRepo(rawRepo)
-            ?: return UpdateCheckResult.Error("Formato inválido. Usa usuario/repositorio.")
+            ?: return UpdateCheckResult.Error("Servicio de actualizaciones no disponible.")
 
         val url = URL("https://api.github.com/repos/$repo/releases/latest")
         var conn: HttpURLConnection? = null
@@ -150,7 +150,7 @@ object UpdateManager {
                     val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     val release = parseReleaseJson(body)
                     if (release.version.isEmpty()) {
-                        UpdateCheckResult.Error("El release en GitHub no tiene una etiqueta de versión válida.")
+                        UpdateCheckResult.Error("No se pudo leer la versión disponible.")
                     } else if (isNewerVersion(release.version, currentVersion)) {
                         UpdateCheckResult.UpdateAvailable(release)
                     } else {
@@ -158,13 +158,13 @@ object UpdateManager {
                     }
                 }
                 HttpURLConnection.HTTP_NOT_FOUND -> {
-                    UpdateCheckResult.Error("No se encontró ningún Release publicado en $repo.")
+                    UpdateCheckResult.Error("No hay actualizaciones publicadas todavía.")
                 }
                 HttpURLConnection.HTTP_FORBIDDEN -> {
-                    UpdateCheckResult.Error("Límite de consultas de GitHub alcanzado. Intenta en unos minutos.")
+                    UpdateCheckResult.Error("Servicio ocupado. Intenta nuevamente en unos minutos.")
                 }
                 else -> {
-                    UpdateCheckResult.Error("Error al consultar GitHub (HTTP $code).")
+                    UpdateCheckResult.Error("No se pudo comprobar actualizaciones (código $code).")
                 }
             }
         } catch (e: IOException) {
