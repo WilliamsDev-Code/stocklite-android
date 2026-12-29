@@ -57,6 +57,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var movementAdapter: MovementAdapter
     private lateinit var alertAdapter: AlertAdapter
 
+    private var currentTabId: Int = R.id.nav_dashboard
+
     private var productSearch: String = ""
     private var selectedCategory: String = "Todas"
     private var selectedStockFilter: StockFilter = StockFilter.ALL
@@ -125,6 +127,7 @@ class MainActivity : AppCompatActivity() {
         setupSystemBarInsets()
 
         db = InventoryDbHelper(this)
+        currentTabId = savedInstanceState?.getInt(STATE_CURRENT_TAB, R.id.nav_dashboard) ?: R.id.nav_dashboard
 
         setupAdapters()
         setupNavigation()
@@ -137,8 +140,20 @@ class MainActivity : AppCompatActivity() {
             showProductFormDialog(null)
         }
 
+        if (binding.bottomNav.selectedItemId != currentTabId) {
+            binding.bottomNav.selectedItemId = currentTabId
+        }
+        showTab(currentTabId)
+
         refreshAll()
-        maybeCheckUpdatesSilently()
+        if (savedInstanceState == null) {
+            maybeCheckUpdatesSilently()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_CURRENT_TAB, currentTabId)
     }
 
     private fun setupSystemBarInsets() {
@@ -181,34 +196,40 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupNavigation() {
         binding.bottomNav.setOnItemSelectedListener { item ->
-            binding.panelDashboard.root.visibility = View.GONE
-            binding.panelProducts.root.visibility = View.GONE
-            binding.panelKardex.root.visibility = View.GONE
-            binding.panelSettings.root.visibility = View.GONE
-
-            when (item.itemId) {
-                R.id.nav_dashboard -> {
-                    binding.panelDashboard.root.visibility = View.VISIBLE
-                    binding.tvHeaderSubtitle.text = "Resumen general"
-                    binding.fabAddProduct.show()
-                }
-                R.id.nav_products -> {
-                    binding.panelProducts.root.visibility = View.VISIBLE
-                    binding.tvHeaderSubtitle.text = "Catálogo de productos"
-                    binding.fabAddProduct.show()
-                }
-                R.id.nav_kardex -> {
-                    binding.panelKardex.root.visibility = View.VISIBLE
-                    binding.tvHeaderSubtitle.text = "Historial de movimientos"
-                    binding.fabAddProduct.hide()
-                }
-                R.id.nav_settings -> {
-                    binding.panelSettings.root.visibility = View.VISIBLE
-                    binding.tvHeaderSubtitle.text = "Configuración y respaldos"
-                    binding.fabAddProduct.hide()
-                }
-            }
+            showTab(item.itemId)
             true
+        }
+    }
+
+    private fun showTab(tabId: Int) {
+        currentTabId = tabId
+        binding.panelDashboard.root.visibility = View.GONE
+        binding.panelProducts.root.visibility = View.GONE
+        binding.panelKardex.root.visibility = View.GONE
+        binding.panelSettings.root.visibility = View.GONE
+
+        when (tabId) {
+            R.id.nav_products -> {
+                binding.panelProducts.root.visibility = View.VISIBLE
+                binding.tvHeaderSubtitle.text = "Catálogo de productos"
+                binding.fabAddProduct.show()
+            }
+            R.id.nav_kardex -> {
+                binding.panelKardex.root.visibility = View.VISIBLE
+                binding.tvHeaderSubtitle.text = "Historial de movimientos"
+                binding.fabAddProduct.hide()
+            }
+            R.id.nav_settings -> {
+                binding.panelSettings.root.visibility = View.VISIBLE
+                binding.tvHeaderSubtitle.text = "Configuración y respaldos"
+                binding.fabAddProduct.hide()
+            }
+            else -> {
+                currentTabId = R.id.nav_dashboard
+                binding.panelDashboard.root.visibility = View.VISIBLE
+                binding.tvHeaderSubtitle.text = "Resumen general"
+                binding.fabAddProduct.show()
+            }
         }
     }
 
@@ -863,5 +884,9 @@ class MainActivity : AppCompatActivity() {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
         override fun afterTextChanged(s: Editable?) = onChanged(s?.toString().orEmpty())
+    }
+
+    companion object {
+        private const val STATE_CURRENT_TAB = "state_current_tab"
     }
 }

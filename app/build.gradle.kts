@@ -11,8 +11,8 @@ android {
         applicationId = "com.stocklite.inventario"
         minSdk = 24
         targetSdk = 35
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 4
-        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "1.0.3"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 5
+        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "1.0.4"
 
         val defaultRepo = (project.findProperty("GITHUB_REPO") as String?)?.trim().orEmpty()
         buildConfigField("String", "DEFAULT_GITHUB_REPO", "\"$defaultRepo\"")
